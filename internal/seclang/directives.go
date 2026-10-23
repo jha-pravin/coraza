@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/corazawaf/coraza/v3/debuglog"
 	"github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
@@ -1831,10 +1832,12 @@ func directiveSecRuleUpdateTargetByTag(options *DirectiveOptions) error {
 		return errors.New("syntax error: SecRuleUpdateTargetByTag tag \"VARIABLES\"")
 	}
 
+	inputTag := removeArgumentQuotes(tagAndvars[0])
+	inputVars := removeArgumentQuotes(tagAndvars[1])
+
 	// Indexed, not ranged: see the note in directiveSecRuleUpdateTargetByID.
 	rules := options.WAF.Rules.GetRules()
 	for i := range rules {
-		inputTag := removeArgumentQuotes(tagAndvars[0])
 		if utils.InSlice(inputTag, rules[i].Tags_) {
 			rp := RuleParser{
 				rule: &rules[i],
@@ -1843,7 +1846,6 @@ func directiveSecRuleUpdateTargetByTag(options *DirectiveOptions) error {
 				},
 				defaultActions: map[types.RulePhase][]ruleAction{},
 			}
-			inputVars := removeArgumentQuotes(tagAndvars[1])
 			if err := rp.ParseVariables(inputVars); err != nil {
 				return err
 			}
@@ -1939,8 +1941,13 @@ func directiveSecDataset(options *DirectiveOptions) error {
 		return errEmptyOptions
 	}
 
-	name, d, ok := strings.Cut(options.Opts, " ")
-	if !ok {
+	var name, d string
+	if idx := strings.IndexFunc(options.Opts, unicode.IsSpace); idx != -1 {
+		name, d = options.Opts[:idx], strings.TrimLeftFunc(options.Opts[idx:], unicode.IsSpace)
+	} else {
+		return errors.New("syntax error: SecDataset name `\n...\n`")
+	}
+	if len(d) == 0 {
 		return errors.New("syntax error: SecDataset name `\n...\n`")
 	}
 	if _, ok := options.Datasets[name]; ok {

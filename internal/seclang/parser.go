@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/corazawaf/coraza/v3/internal/corazawaf"
 	"github.com/corazawaf/coraza/v3/internal/environment"
@@ -244,7 +245,10 @@ func (p *Parser) evaluateLine(l string) error {
 		return errors.New("invalid line")
 	}
 	// first we get the directive
-	dir, opts, _ := strings.Cut(l, " ")
+	dir, opts := l, ""
+	if idx := strings.IndexFunc(l, unicode.IsSpace); idx != -1 {
+		dir, opts = l[:idx], strings.TrimLeftFunc(l[idx:], unicode.IsSpace)
+	}
 
 	p.options.WAF.Logger.Debug().Str("line", l).Msg("Parsing directive")
 	directive := strings.ToLower(dir)
@@ -252,8 +256,8 @@ func (p *Parser) evaluateLine(l string) error {
 	// Blanks before the argument are not part of it; an argument may be
 	// enclosed in double or single quotes (only the enclosing pair is removed).
 	opts = strings.TrimSpace(opts)
-	if len(opts) >= 3 {
-		opts = utils.MaybeRemoveQuotes(opts)
+	if isQuoted(opts) {
+		opts = opts[1 : len(opts)-1]
 	}
 
 	if directive == "include" {
@@ -337,4 +341,27 @@ type ParserConfig struct {
 	// skipChainLinks is set while the links of a chain dropped for an ignored
 	// compilation error are being read, see skipBrokenChainLink.
 	skipChainLinks bool
+}
+
+func isQuoted(s string) bool {
+	if len(s) < 2 {
+		return false
+	}
+	quote := s[0]
+	if quote != '"' && quote != '\'' {
+		return false
+	}
+	if s[len(s)-1] != quote {
+		return false
+	}
+	for i := 1; i < len(s)-1; i++ {
+		if s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == quote {
+			return false
+		}
+	}
+	return true
 }
